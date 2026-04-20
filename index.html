@@ -1,0 +1,1136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Labor &amp; Housing — Essen</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Source+Code+Pro:wght@300;400;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      /* Core palette */
+      --bg:        #0e0d0b;
+      --surface:   #151410;
+      --surface2:  #1c1a16;
+      --border:    #2e2b24;
+      --border2:   #3d3930;
+
+      --text:      #d8d0c0;
+      --text-dim:  #7a7060;
+      --text-mid:  #a89880;
+
+      /* Phase colors */
+      --c-zwang:   #c04030;   /* Zwangsarbeit — red */
+      --c-dp:      #c88030;   /* DP-Lager — amber */
+      --c-arbeit:  #4a8a60;   /* Arbeiterwohnheim — green */
+      --c-flucht:  #4a70a8;   /* Flüchtlingsunterkunft — blue */
+
+      /* Anchor accent */
+      --anchor:    #e8d080;
+
+      --radius: 2px;
+      --mono: 'Source Code Pro', monospace;
+      --serif: 'Playfair Display', Georgia, serif;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body { height: 100%; overflow: hidden; }
+
+    body {
+      font-family: var(--mono);
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+
+    /* ── HEADER ── */
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0 20px;
+      height: 48px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-shrink: 0;
+      z-index: 900;
+    }
+
+    header h1 {
+      font-family: var(--serif);
+      font-size: 1.05rem;
+      font-weight: 400;
+      color: var(--text);
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+    }
+
+    header h1 em {
+      font-style: italic;
+      color: var(--text-mid);
+    }
+
+    .header-sep {
+      width: 1px;
+      height: 20px;
+      background: var(--border2);
+    }
+
+    .header-sub {
+      font-size: 0.6rem;
+      color: var(--text-dim);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .header-spacer { flex: 1; }
+
+    .header-warn {
+      font-size: 0.58rem;
+      color: var(--c-zwang);
+      opacity: 0.7;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    /* ── LAYOUT ── */
+    .app {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    /* ── SIDEBAR ── */
+    .sidebar {
+      width: 310px;
+      min-width: 310px;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      z-index: 800;
+    }
+
+    .sb-block {
+      border-bottom: 1px solid var(--border);
+      padding: 13px 15px;
+      flex-shrink: 0;
+    }
+
+    .sb-label {
+      font-size: 0.58rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--text-dim);
+      margin-bottom: 10px;
+    }
+
+    /* ── PHASE FILTER CHECKBOXES ── */
+    .phase-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .phase-row {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      cursor: pointer;
+      padding: 4px 6px;
+      border-radius: var(--radius);
+      transition: background 0.12s;
+      user-select: none;
+    }
+    .phase-row:hover { background: var(--surface2); }
+
+    .phase-row input { display: none; }
+
+    .phase-pip {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      transition: opacity 0.15s;
+    }
+    .phase-row input:not(:checked) ~ .phase-pip { opacity: 0.2; }
+    .phase-row input:not(:checked) ~ .phase-name { opacity: 0.35; }
+    .phase-row input:not(:checked) ~ .phase-n { opacity: 0.25; }
+
+    .phase-name {
+      font-size: 0.7rem;
+      color: var(--text);
+      flex: 1;
+      transition: opacity 0.15s;
+      line-height: 1.3;
+    }
+
+    .phase-de {
+      display: block;
+      font-size: 0.58rem;
+      color: var(--text-dim);
+      font-style: italic;
+    }
+
+    .phase-n {
+      font-size: 0.6rem;
+      color: var(--text-dim);
+      background: var(--surface2);
+      padding: 1px 5px;
+      border-radius: 8px;
+      transition: opacity 0.15s;
+      min-width: 22px;
+      text-align: center;
+    }
+
+    /* ── ANCHOR SITE LEGEND ── */
+    .anchor-legend {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .anchor-item {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 0.68rem;
+      color: var(--text-mid);
+    }
+
+    .anchor-sym {
+      width: 20px; height: 20px;
+      border: 2px solid var(--anchor);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 9px;
+      color: var(--anchor);
+      flex-shrink: 0;
+    }
+
+    /* ── TIMELINE SLIDER ── */
+    .timeline-wrap {
+      padding: 13px 15px 10px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .tl-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 8px;
+    }
+
+    .tl-year {
+      font-family: var(--serif);
+      font-size: 1.1rem;
+      color: var(--text);
+      letter-spacing: 0.03em;
+    }
+
+    .tl-mode-btn {
+      font-size: 0.58rem;
+      color: var(--text-dim);
+      background: none;
+      border: 1px solid var(--border2);
+      padding: 2px 7px;
+      cursor: pointer;
+      border-radius: var(--radius);
+      font-family: var(--mono);
+      transition: all 0.15s;
+    }
+    .tl-mode-btn:hover { border-color: var(--text-dim); color: var(--text); }
+    .tl-mode-btn.active { border-color: var(--anchor); color: var(--anchor); }
+
+    .tl-range-wrap {
+      position: relative;
+      height: 28px;
+      display: flex;
+      align-items: center;
+    }
+
+    .tl-track {
+      position: absolute;
+      left: 0; right: 0;
+      height: 2px;
+      background: var(--border2);
+      border-radius: 1px;
+    }
+
+    .tl-fill {
+      position: absolute;
+      left: 0;
+      height: 2px;
+      background: var(--text-dim);
+      border-radius: 1px;
+      pointer-events: none;
+    }
+
+    /* Phase spans on track */
+    .tl-phase-span {
+      position: absolute;
+      height: 4px;
+      top: -1px;
+      border-radius: 1px;
+      opacity: 0.5;
+      pointer-events: none;
+    }
+
+    input[type=range].tl-slider {
+      position: absolute;
+      width: 100%;
+      -webkit-appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type=range].tl-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px; height: 14px;
+      border-radius: 50%;
+      background: var(--text);
+      border: 2px solid var(--bg);
+      box-shadow: 0 0 0 1px var(--text-mid);
+      cursor: pointer;
+    }
+    input[type=range].tl-slider::-webkit-slider-runnable-track { background: transparent; }
+
+    .tl-labels {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 4px;
+      font-size: 0.58rem;
+      color: var(--text-dim);
+    }
+
+    .tl-active-phases {
+      margin-top: 7px;
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+      min-height: 18px;
+    }
+
+    .tl-tag {
+      font-size: 0.58rem;
+      padding: 1px 6px;
+      border-radius: 1px;
+      letter-spacing: 0.05em;
+    }
+
+    /* ── DETAIL PANEL ── */
+    .detail-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 15px;
+    }
+    .detail-scroll::-webkit-scrollbar { width: 3px; }
+    .detail-scroll::-webkit-scrollbar-thumb { background: var(--border2); }
+
+    .detail-empty {
+      font-size: 0.68rem;
+      color: var(--text-dim);
+      line-height: 1.8;
+      font-style: italic;
+    }
+
+    .detail-name {
+      font-family: var(--serif);
+      font-size: 1.05rem;
+      color: var(--text);
+      line-height: 1.3;
+      margin-bottom: 7px;
+    }
+
+    .detail-name .anchor-star {
+      color: var(--anchor);
+      font-size: 0.8rem;
+      vertical-align: super;
+      margin-left: 4px;
+    }
+
+    .phase-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-bottom: 12px;
+    }
+
+    .ptag {
+      font-size: 0.58rem;
+      padding: 2px 7px;
+      border-radius: 1px;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      border: 1px solid;
+    }
+
+    .ptag-zwang   { color: var(--c-zwang);  border-color: var(--c-zwang);  background: rgba(192,64,48,0.1); }
+    .ptag-dp      { color: var(--c-dp);     border-color: var(--c-dp);     background: rgba(200,128,48,0.1); }
+    .ptag-arbeit  { color: var(--c-arbeit); border-color: var(--c-arbeit); background: rgba(74,138,96,0.1); }
+    .ptag-flucht  { color: var(--c-flucht); border-color: var(--c-flucht); background: rgba(74,112,168,0.1); }
+
+    .dfield { margin-bottom: 9px; }
+    .dfield-label {
+      font-size: 0.57rem;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      margin-bottom: 2px;
+    }
+    .dfield-val {
+      font-size: 0.7rem;
+      color: var(--text-mid);
+      line-height: 1.55;
+    }
+
+    .d-divider {
+      border: none;
+      border-top: 1px solid var(--border);
+      margin: 10px 0;
+    }
+
+    /* Per-phase narrative blocks */
+    .phase-block {
+      border-left: 2px solid;
+      padding: 8px 10px;
+      margin-bottom: 8px;
+      border-radius: 0 var(--radius) var(--radius) 0;
+    }
+    .phase-block-zwang  { border-color: var(--c-zwang);  background: rgba(192,64,48,0.06); }
+    .phase-block-dp     { border-color: var(--c-dp);     background: rgba(200,128,48,0.06); }
+    .phase-block-arbeit { border-color: var(--c-arbeit); background: rgba(74,138,96,0.06); }
+    .phase-block-flucht { border-color: var(--c-flucht); background: rgba(74,112,168,0.06); }
+
+    .phase-block-title {
+      font-size: 0.58rem;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      margin-bottom: 4px;
+      font-weight: 600;
+    }
+    .phase-block-zwang  .phase-block-title { color: var(--c-zwang); }
+    .phase-block-dp     .phase-block-title { color: var(--c-dp); }
+    .phase-block-arbeit .phase-block-title { color: var(--c-arbeit); }
+    .phase-block-flucht .phase-block-title { color: var(--c-flucht); }
+
+    .phase-block-text {
+      font-size: 0.68rem;
+      color: var(--text-mid);
+      line-height: 1.6;
+    }
+
+    /* ── PHOTO STRIP ── */
+    .photo-strip-wrap {
+      margin-top: 10px;
+    }
+    .photo-strip-label {
+      font-size: 0.57rem;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      margin-bottom: 6px;
+    }
+    .photo-strip {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+    .photo-strip::-webkit-scrollbar { height: 3px; }
+    .photo-strip::-webkit-scrollbar-thumb { background: var(--border2); }
+
+    .photo-thumb {
+      width: 70px;
+      height: 52px;
+      object-fit: cover;
+      flex-shrink: 0;
+      cursor: pointer;
+      filter: grayscale(40%);
+      border: 1px solid var(--border2);
+      border-radius: var(--radius);
+      transition: filter 0.15s, border-color 0.15s;
+    }
+    .photo-thumb:hover {
+      filter: grayscale(0%);
+      border-color: var(--text-mid);
+    }
+
+    /* ── LIGHTBOX ── */
+    .lightbox {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.88);
+      z-index: 9999;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox img {
+      max-width: 88vw;
+      max-height: 78vh;
+      object-fit: contain;
+      border: 1px solid var(--border2);
+    }
+    .lightbox-caption {
+      font-size: 0.68rem;
+      color: var(--text-mid);
+      text-align: center;
+      max-width: 500px;
+    }
+    .lightbox-close {
+      position: absolute;
+      top: 16px; right: 20px;
+      font-size: 1.2rem;
+      color: var(--text-dim);
+      cursor: pointer;
+      background: none;
+      border: none;
+      font-family: var(--mono);
+      transition: color 0.1s;
+    }
+    .lightbox-close:hover { color: var(--text); }
+
+    /* ── MAP ── */
+    #map {
+      flex: 1;
+      background: var(--bg);
+    }
+
+    /* Leaflet overrides */
+    .leaflet-popup-content-wrapper {
+      background: var(--surface);
+      border: 1px solid var(--border2);
+      border-radius: var(--radius);
+      box-shadow: 0 6px 24px rgba(0,0,0,0.7);
+    }
+    .leaflet-popup-tip { background: var(--surface); }
+    .leaflet-popup-content {
+      margin: 11px 13px;
+      font-family: var(--mono);
+      color: var(--text);
+    }
+    .leaflet-control-zoom a {
+      background: var(--surface) !important;
+      color: var(--text) !important;
+      border-color: var(--border2) !important;
+    }
+    .leaflet-control-zoom a:hover { background: var(--surface2) !important; }
+    .leaflet-control-attribution {
+      background: rgba(14,13,11,0.8) !important;
+      color: var(--text-dim) !important;
+      font-size: 0.55rem !important;
+    }
+    .leaflet-control-attribution a { color: var(--text-dim) !important; }
+
+    .popup-name {
+      font-family: var(--serif);
+      font-size: 0.9rem;
+      margin-bottom: 5px;
+      line-height: 1.3;
+    }
+    .popup-phases {
+      display: flex; gap: 3px; flex-wrap: wrap;
+      margin-bottom: 6px;
+    }
+    .popup-link {
+      font-size: 0.62rem;
+      color: var(--anchor);
+      cursor: pointer;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      background: none;
+      border: none;
+      font-family: var(--mono);
+      padding: 0;
+    }
+    .popup-link:hover { color: var(--text); }
+
+    /* ── FOOTER ── */
+    footer {
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      height: 26px;
+      padding: 0 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.57rem;
+      color: var(--text-dim);
+      flex-shrink: 0;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Labor &amp; Housing — <em>Essen</em></h1>
+  <div class="header-sep"></div>
+  <span class="header-sub">Forced Labor · DP Camp · Worker Housing · Refugee Housing</span>
+  <div class="header-spacer"></div>
+  <span class="header-warn">⚠ Prototype — data unverified</span>
+</header>
+
+<div class="app">
+
+  <aside class="sidebar">
+
+    <!-- Phase filters -->
+    <div class="sb-block">
+      <div class="sb-label">Historical Phases</div>
+      <div class="phase-list">
+        <label class="phase-row" id="pr-zwang">
+          <input type="checkbox" id="cb-zwang" checked>
+          <div class="phase-pip" style="background:var(--c-zwang)"></div>
+          <span class="phase-name">
+            Forced Labor
+            <span class="phase-de">1939–1945</span>
+          </span>
+          <span class="phase-n" id="n-zwang">—</span>
+        </label>
+        <label class="phase-row" id="pr-dp">
+          <input type="checkbox" id="cb-dp" checked>
+          <div class="phase-pip" style="background:var(--c-dp)"></div>
+          <span class="phase-name">
+            DP Camp
+            <span class="phase-de">1945–early 1950s</span>
+          </span>
+          <span class="phase-n" id="n-dp">—</span>
+        </label>
+        <label class="phase-row" id="pr-arbeit">
+          <input type="checkbox" id="cb-arbeit" checked>
+          <div class="phase-pip" style="background:var(--c-arbeit)"></div>
+          <span class="phase-name">
+            Worker Housing
+            <span class="phase-de">1950s–1970s</span>
+          </span>
+          <span class="phase-n" id="n-arbeit">—</span>
+        </label>
+        <label class="phase-row" id="pr-flucht">
+          <input type="checkbox" id="cb-flucht" checked>
+          <div class="phase-pip" style="background:var(--c-flucht)"></div>
+          <span class="phase-name">
+            Refugee Housing
+            <span class="phase-de">1990s–present</span>
+          </span>
+          <span class="phase-n" id="n-flucht">—</span>
+        </label>
+      </div>
+    </div>
+
+    <!-- Anchor sites legend -->
+    <div class="sb-block">
+      <div class="sb-label">Anchor Sites</div>
+      <div class="anchor-legend">
+        <div class="anchor-item">
+          <div class="anchor-sym">◆</div>
+          <span>AKL Humboldtstraße</span>
+        </div>
+        <div class="anchor-item">
+          <div class="anchor-sym" style="border-radius:50%">◆</div>
+          <span>AKL Schwarze Poth</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Timeline slider -->
+    <div class="timeline-wrap">
+      <div class="tl-header">
+        <span class="tl-year" id="tl-year-display">—</span>
+        <button class="tl-mode-btn" id="tl-toggle">Timeline off</button>
+      </div>
+      <div class="tl-range-wrap" id="tl-range-wrap">
+        <div class="tl-track"></div>
+        <!-- Phase spans colored on track -->
+        <div class="tl-phase-span" id="tls-zwang"  style="background:var(--c-zwang)"></div>
+        <div class="tl-phase-span" id="tls-dp"     style="background:var(--c-dp)"></div>
+        <div class="tl-phase-span" id="tls-arbeit" style="background:var(--c-arbeit)"></div>
+        <div class="tl-phase-span" id="tls-flucht" style="background:var(--c-flucht)"></div>
+        <div class="tl-fill" id="tl-fill"></div>
+        <input type="range" class="tl-slider" id="tl-slider" min="1939" max="2025" value="2025" disabled>
+      </div>
+      <div class="tl-labels">
+        <span>1939</span><span>1960</span><span>1980</span><span>2000</span><span>2025</span>
+      </div>
+      <div class="tl-active-phases" id="tl-active-phases"></div>
+    </div>
+
+    <!-- Site detail panel -->
+    <div class="detail-scroll" id="detail-panel">
+      <p class="detail-empty">Click any site on the map to view its record here.</p>
+    </div>
+
+  </aside>
+
+  <div id="map"></div>
+</div>
+
+<footer>
+  <span>Institut für Kultur- und Sozialanthropologie · Universität Wien · Research prototype</span>
+  <span>Leaflet 1.9 · CartoDB · OpenStreetMap contributors</span>
+</footer>
+
+<!-- Lightbox -->
+<div class="lightbox" id="lightbox">
+  <button class="lightbox-close" id="lb-close">✕</button>
+  <img id="lb-img" src="" alt="">
+  <div class="lightbox-caption" id="lb-caption"></div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════════════════
+// SITE DATA
+// ═══════════════════════════════════════════════════════════════════════════════
+//
+// phases: array of phase keys the site belonged to.
+//   "zwang"  = Zwangsarbeitslager (forced labor)
+//   "dp"     = DP-Lager (displaced persons)
+//   "arbeit" = Arbeiterwohnheim (migrant worker housing)
+//   "flucht" = Flüchtlingsunterkunft (refugee accommodation)
+//
+// anchor: true = always-visible anchor site with special symbol
+// anchorType: "humboldtstr" | "schwarzepoth" (determines symbol shape)
+//
+// phase_years: { zwang: [1942,1945], dp: [1945,1949], ... }
+//   — used for timeline filtering. Set null for phases that don't apply.
+//
+// phase_notes: { zwang: "...", dp: "...", ... }
+//   — narrative text shown per phase in the detail panel.
+//
+// images: [ { file: "filename.jpg", caption: "..." }, ... ]
+//   — place image files in an /images/ subfolder next to index.html.
+//   — leave as empty array [] if no images yet.
+//
+// sources: string — archival references
+
+const SITES = [
+  {
+    id: 1,
+    name: "Außenkonzentrationslager Humboldtstraße",
+    address: "Humboldtstraße, Essen-Westviertel",
+    lat: 51.4575,
+    lng: 6.9920,
+    anchor: true,
+    anchorType: "humboldtstr",
+    phases: ["zwang", "dp"],
+    phase_years: {
+      zwang:  [1942, 1945],
+      dp:     [1945, 1948],
+      arbeit: null,
+      flucht: null
+    },
+    phase_notes: {
+      zwang:  "Außenkommando of the KZ-Natzweiler-Struthof complex, administered by the SS and operated in connection with Krupp's Gussstahlfabrik. Jewish prisoners deployed in armaments production and bomb-damage clearance. Placeholder — verify prisoner numbers, precise dates, and Krupp administrative relationship against Krupp-Archiv WA 41 and ITS Bad Arolsen.",
+      dp:     "Following liberation, the site was used temporarily to house displaced persons, primarily Eastern European survivors. Duration and exact population composition require verification against UNRRA records and Stadtarchiv Essen.",
+      arbeit: null,
+      flucht: null
+    },
+    sources: "Krupp-Archiv WA 41; ITS Bad Arolsen; Stadtarchiv Essen Best. 45",
+    research_notes: "Anchor site. Coordinates are approximate — requires precise georeferencing against 1:5000 Stadtplan 1943.",
+    images: []
+  },
+  {
+    id: 2,
+    name: "Außenkonzentrationslager Schwarze Poth",
+    address: "Schwarze Poth, Essen-Altenessen",
+    lat: 51.4930,
+    lng: 7.0050,
+    anchor: true,
+    anchorType: "schwarzepoth",
+    phases: ["zwang", "dp", "arbeit"],
+    phase_years: {
+      zwang:  [1943, 1945],
+      dp:     [1945, 1950],
+      arbeit: [1955, 1972],
+      flucht: null
+    },
+    phase_notes: {
+      zwang:  "AKL operated in connection with Krupp production in the Altenessen district. Prisoner groups and capacity to be confirmed against primary sources. Placeholder.",
+      dp:     "Postwar use as DP accommodation; predominantly Eastern European DPs. Requires verification against IRO and Stadtarchiv records.",
+      arbeit: "Building fabric or site repurposed as Arbeiterwohnheim for Gastarbeiter in the late 1950s–60s, consistent with broader patterns in Ruhr worker housing. Archival confirmation needed — Wohnungsamt records at Stadtarchiv Essen are the primary target.",
+      flucht: null
+    },
+    sources: "Krupp-Archiv WA 41/8; ITS Bad Arolsen; Stadtarchiv Essen Wohnungsamt",
+    research_notes: "Anchor site. Key site for demonstrating structural continuity across political regimes. Postwar Arbeiterwohnheim use is not yet confirmed — high-priority archival task.",
+    images: []
+  },
+  {
+    id: 3,
+    name: "Lager Borbeck (Krupp-Werk)",
+    address: "Near Borbecker Straße, Essen-Borbeck",
+    lat: 51.4820,
+    lng: 6.9400,
+    anchor: false,
+    phases: ["zwang", "dp"],
+    phase_years: {
+      zwang:  [1942, 1944],
+      dp:     [1945, 1947],
+      arbeit: null,
+      flucht: null
+    },
+    phase_notes: {
+      zwang:  "French POWs and Polish civilian workers deployed at Krupp's Borbeck Gussstahlfabrik. Estimated capacity ~300. Placeholder — verify against Krupp-Archiv and ITS.",
+      dp:     "Possible short-term DP use after liberation, evidence ambiguous. Cross-reference with UNRRA zone records.",
+      arbeit: null,
+      flucht: null
+    },
+    sources: "Krupp-Archiv WA 41/8; Stadtarchiv Essen",
+    research_notes: "Coordinates approximate. Confirm site footprint using 1945–1950 aerial photography if available.",
+    images: []
+  },
+  {
+    id: 4,
+    name: "Lager Frohnhausen",
+    address: "Frohnhauser Straße area, Essen-Frohnhausen",
+    lat: 51.4500,
+    lng: 6.9650,
+    anchor: false,
+    phases: ["zwang", "arbeit"],
+    phase_years: {
+      zwang:  [1943, 1945],
+      dp:     null,
+      arbeit: [1957, 1968],
+      flucht: null
+    },
+    phase_notes: {
+      zwang:  "Italian military internees and Soviet forced laborers. Subsidiary of Krupp production network. Capacity ~150. Placeholder.",
+      dp:     null,
+      arbeit: "Anecdotal evidence of conversion to Arbeiterwohnheim ca. 1957, with Italian Gastarbeiter residents documented in the 1960s. This would make it a strong case for postwar continuity without a DP-Lager intermediary phase. Requires confirmation from Wohnungsamt and possibly DoMiT oral history archive.",
+      flucht: null
+    },
+    sources: "ITS Bad Arolsen; Stadtarchiv Essen; DoMiT (Dortmund)",
+    research_notes: "Possible direct wartime → Gastarbeiter continuity without DP phase. Methodologically significant if confirmed.",
+    images: []
+  },
+  {
+    id: 5,
+    name: "Unterkunft Altenessen-Nord",
+    address: "Altenessen-Nord, Essen",
+    lat: 51.4980,
+    lng: 7.0120,
+    anchor: false,
+    phases: ["zwang", "arbeit", "flucht"],
+    phase_years: {
+      zwang:  [1942, 1945],
+      dp:     null,
+      arbeit: [1958, 1975],
+      flucht: [1993, 2025]
+    },
+    phase_notes: {
+      zwang:  "Soviet and Polish forced laborers, Krupp Gussstahlfabrik. Estimated capacity ~500. Placeholder — high-priority given proximity to Schwarze Poth and Altenessen district's density of wartime labor sites.",
+      dp:     null,
+      arbeit: "Altenessen had significant Arbeiterwohnheim stock in the 1950s–60s. Spatial overlap with wartime site unconfirmed but plausible given density of available infrastructure.",
+      flucht: "District continued to provide accommodation infrastructure into the 1990s and through the 2015–2016 influx period. Whether this represents physical continuity of the same building or merely the same neighborhood is unresolved — a key analytical question for the project."
+    },
+    sources: "Krupp-Archiv WA 41; ITS Bad Arolsen; Stadtarchiv Essen; press archives 1990s–2010s",
+    research_notes: "If three-phase continuity is confirmed, this would be the project's most compelling case study. Placeholder coordinates.",
+    images: []
+  }
+];
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// PHASE CONFIG
+// ═══════════════════════════════════════════════════════════════════════════════
+const PHASES = {
+  zwang:  { label: "Forced Labor",    color: "#c04030", years: [1939, 1945] },
+  dp:     { label: "DP Camp",         color: "#c88030", years: [1945, 1953] },
+  arbeit: { label: "Worker Housing",  color: "#4a8a60", years: [1950, 1980] },
+  flucht: { label: "Refugee Housing", color: "#4a70a8", years: [1990, 2025] }
+};
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// MAP INIT
+// ═══════════════════════════════════════════════════════════════════════════════
+const map = L.map('map', { center: [51.468, 6.978], zoom: 13 });
+
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+  attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors © <a href="https://carto.com/">CARTO</a>',
+  subdomains: 'abcd', maxZoom: 19
+}).addTo(map);
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// MARKER ICONS
+// ═══════════════════════════════════════════════════════════════════════════════
+function phaseColors(site) {
+  // Returns a blend color from the site's phases for the marker ring
+  const cols = site.phases.map(p => PHASES[p].color);
+  if (cols.length === 1) return cols[0];
+  return cols[0]; // primary phase color; rings show the rest
+}
+
+function makeMarkerHtml(site) {
+  if (site.anchor) {
+    const shape = site.anchorType === 'humboldtstr' ? 'clip-path:none' : 'border-radius:50%';
+    return `<div style="
+      width:26px;height:26px;
+      border:2.5px solid #e8d080;
+      background:rgba(232,208,128,0.12);
+      display:flex;align-items:center;justify-content:center;
+      font-size:10px;color:#e8d080;
+      box-shadow:0 0 0 3px rgba(232,208,128,0.18), 0 3px 12px rgba(0,0,0,0.7);
+      ${shape};
+      cursor:pointer;
+    ">◆</div>`;
+  }
+  // Multi-phase: show primary color with small dots for additional phases
+  const primary = PHASES[site.phases[0]].color;
+  const extraDots = site.phases.slice(1).map(p =>
+    `<div style="width:5px;height:5px;border-radius:50%;background:${PHASES[p].color};flex-shrink:0;"></div>`
+  ).join('');
+  return `<div style="
+    width:18px;height:18px;
+    border:2px solid ${primary};
+    border-radius:50%;
+    background:${primary}20;
+    display:flex;align-items:center;justify-content:center;
+    gap:2px;
+    box-shadow:0 2px 8px rgba(0,0,0,0.6);
+    cursor:pointer;
+  ">${extraDots}</div>`;
+}
+
+function makeIcon(site) {
+  const size = site.anchor ? 26 : 18;
+  return L.divIcon({
+    className: '',
+    html: makeMarkerHtml(site),
+    iconSize: [size, size],
+    iconAnchor: [size/2, size/2],
+    popupAnchor: [0, -size/2 - 5]
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// DETAIL PANEL
+// ═══════════════════════════════════════════════════════════════════════════════
+function renderDetail(site) {
+  const anchorStar = site.anchor ? '<span class="anchor-star">◆</span>' : '';
+
+  const phaseTags = site.phases.map(p =>
+    `<span class="ptag ptag-${p}">${PHASES[p].label}</span>`
+  ).join('');
+
+  const phaseBlocks = site.phases.map(p => {
+    const note = site.phase_notes[p];
+    if (!note) return '';
+    const yrs = site.phase_years[p];
+    const yrStr = yrs ? ` · ${yrs[0]}–${yrs[1]}` : '';
+    return `<div class="phase-block phase-block-${p}">
+      <div class="phase-block-title">${PHASES[p].label}${yrStr}</div>
+      <div class="phase-block-text">${note}</div>
+    </div>`;
+  }).join('');
+
+  let photoHtml = '';
+  if (site.images && site.images.length > 0) {
+    const thumbs = site.images.map((img, i) =>
+      `<img class="photo-thumb" src="images/${img.file}" alt="${img.caption}"
+        onclick="openLightbox('images/${img.file}', '${img.caption.replace(/'/g,"\\'")}')">` 
+    ).join('');
+    photoHtml = `<div class="photo-strip-wrap">
+      <div class="photo-strip-label">Photographs / Documents</div>
+      <div class="photo-strip">${thumbs}</div>
+    </div>`;
+  }
+
+  document.getElementById('detail-panel').innerHTML = `
+    <div class="detail-name">${site.name}${anchorStar}</div>
+    <div class="phase-tags">${phaseTags}</div>
+
+    <div class="dfield">
+      <div class="dfield-label">Location</div>
+      <div class="dfield-val">${site.address}</div>
+    </div>
+
+    <hr class="d-divider">
+
+    ${phaseBlocks}
+
+    <hr class="d-divider">
+
+    <div class="dfield">
+      <div class="dfield-label">Archival Sources</div>
+      <div class="dfield-val">${site.sources}</div>
+    </div>
+    <div class="dfield">
+      <div class="dfield-label">Research Notes</div>
+      <div class="dfield-val" style="font-style:italic;color:var(--text-dim)">${site.research_notes}</div>
+    </div>
+
+    ${photoHtml}
+  `;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// MARKERS & LAYER GROUPS
+// ═══════════════════════════════════════════════════════════════════════════════
+const layerGroups = {
+  zwang:  L.layerGroup().addTo(map),
+  dp:     L.layerGroup().addTo(map),
+  arbeit: L.layerGroup().addTo(map),
+  flucht: L.layerGroup().addTo(map)
+};
+
+// Anchor layer — always on top, not toggled
+const anchorLayer = L.layerGroup().addTo(map);
+
+const markersBySite = {};
+const counts = { zwang: 0, dp: 0, arbeit: 0, flucht: 0 };
+
+SITES.forEach(site => {
+  const marker = L.marker([site.lat, site.lng], { icon: makeIcon(site) });
+
+  // Popup
+  const phasePills = site.phases.map(p =>
+    `<span class="ptag ptag-${p}" style="font-size:0.55rem;padding:1px 5px;">${PHASES[p].label}</span>`
+  ).join('');
+
+  marker.bindPopup(`
+    <div class="popup-name">${site.name}</div>
+    <div class="popup-phases">${phasePills}</div>
+    <button class="popup-link" onclick="openSiteDetail(${site.id})">Full record →</button>
+  `);
+  marker.on('click', () => renderDetail(site));
+
+  markersBySite[site.id] = marker;
+
+  if (site.anchor) {
+    anchorLayer.addLayer(marker);
+  } else {
+    // Add to all phase layers this site belongs to
+    site.phases.forEach(p => {
+      layerGroups[p].addLayer(marker);
+      counts[p]++;
+    });
+  }
+
+  // Count anchor sites in their phases too
+  if (site.anchor) {
+    site.phases.forEach(p => counts[p]++);
+  }
+});
+
+// Update count badges
+Object.keys(counts).forEach(p => {
+  const el = document.getElementById(`n-${p}`);
+  if (el) el.textContent = counts[p];
+});
+
+window.openSiteDetail = function(id) {
+  const site = SITES.find(s => s.id === id);
+  if (site) renderDetail(site);
+};
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// CHECKBOX FILTERS
+// ═══════════════════════════════════════════════════════════════════════════════
+['zwang','dp','arbeit','flucht'].forEach(p => {
+  document.getElementById(`cb-${p}`).addEventListener('change', function() {
+    if (this.checked) map.addLayer(layerGroups[p]);
+    else map.removeLayer(layerGroups[p]);
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// TIMELINE SLIDER
+// ═══════════════════════════════════════════════════════════════════════════════
+const TL_MIN = 1939, TL_MAX = 2025;
+let timelineActive = false;
+
+const slider    = document.getElementById('tl-slider');
+const tlFill    = document.getElementById('tl-fill');
+const tlDisplay = document.getElementById('tl-year-display');
+const tlToggle  = document.getElementById('tl-toggle');
+const tlActive  = document.getElementById('tl-active-phases');
+
+// Draw phase spans on track
+function pct(year) { return ((year - TL_MIN) / (TL_MAX - TL_MIN)) * 100; }
+
+Object.entries(PHASES).forEach(([key, ph]) => {
+  const el = document.getElementById(`tls-${key}`);
+  el.style.left  = pct(ph.years[0]) + '%';
+  el.style.width = (pct(ph.years[1]) - pct(ph.years[0])) + '%';
+  el.style.top   = '10px';
+});
+
+function updateSliderUI() {
+  const val = +slider.value;
+  const p = pct(val);
+  tlFill.style.width = p + '%';
+  tlDisplay.textContent = timelineActive ? val : '—';
+
+  if (!timelineActive) {
+    tlActive.innerHTML = '';
+    return;
+  }
+
+  // Which phases are active at this year?
+  const active = Object.entries(PHASES).filter(([k, ph]) => val >= ph.years[0] && val <= ph.years[1]);
+  tlActive.innerHTML = active.map(([k, ph]) =>
+    `<span class="tl-tag ptag ptag-${k}">${ph.label}</span>`
+  ).join('');
+
+  // Filter site visibility by whether they were active at this year
+  SITES.forEach(site => {
+    const marker = markersBySite[site.id];
+    if (!marker) return;
+    if (site.anchor) return; // anchor sites always visible
+
+    const siteActive = site.phases.some(p => {
+      const yrs = site.phase_years[p];
+      return yrs && val >= yrs[0] && val <= yrs[1];
+    });
+    // Also respect checkbox state
+    const checkboxOn = site.phases.some(p => document.getElementById(`cb-${p}`).checked);
+
+    marker.setOpacity(siteActive && checkboxOn ? 1 : 0.08);
+  });
+}
+
+slider.addEventListener('input', updateSliderUI);
+
+tlToggle.addEventListener('click', () => {
+  timelineActive = !timelineActive;
+  slider.disabled = !timelineActive;
+  tlToggle.textContent = timelineActive ? 'Timeline on' : 'Timeline off';
+  tlToggle.classList.toggle('active', timelineActive);
+  tlDisplay.textContent = timelineActive ? slider.value : '—';
+
+  if (!timelineActive) {
+    // Restore all markers to normal opacity
+    SITES.forEach(site => {
+      const marker = markersBySite[site.id];
+      if (marker) marker.setOpacity(1);
+    });
+    tlActive.innerHTML = '';
+  } else {
+    updateSliderUI();
+  }
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// LIGHTBOX
+// ═══════════════════════════════════════════════════════════════════════════════
+window.openLightbox = function(src, caption) {
+  document.getElementById('lb-img').src = src;
+  document.getElementById('lb-caption').textContent = caption;
+  document.getElementById('lightbox').classList.add('open');
+};
+document.getElementById('lb-close').addEventListener('click', () => {
+  document.getElementById('lightbox').classList.remove('open');
+});
+document.getElementById('lightbox').addEventListener('click', function(e) {
+  if (e.target === this) this.classList.remove('open');
+});
+
+</script>
+</body>
+</html>
